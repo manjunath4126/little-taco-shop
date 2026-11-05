@@ -1,6 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
+    "app": {
+      "root": ".",
+      "runtime": "node"
+    },
     "client": {
       "root": "client",
       "framework": "vite"
