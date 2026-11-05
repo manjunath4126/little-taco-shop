@@ -24,44 +24,76 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Connect to MongoDB
-mongoose
-  .connect(MONGO_URI)
-  .then(async () => {
-    console.log('✅ Connected to MongoDB at:', MONGO_URI);
+// Serverless-friendly cached MongoDB connection
+let isConnected = false;
+
+export const connectDB = async () => {
+  if (isConnected || mongoose.connection.readyState >= 1) {
+    return;
+  }
+  try {
+    const db = await mongoose.connect(MONGO_URI, {
+      serverSelectionTimeoutMS: 5000,
+    });
+    isConnected = db.connections[0].readyState >= 1;
+    console.log('✅ Connected to MongoDB at:', MONGO_URI.includes('@') ? 'MongoDB Atlas' : MONGO_URI);
     await ensureAdminExists();
     await ensureMenuItemsExist();
     await ensureSampleOrdersExist();
-  })
-  .catch((err) => {
+  } catch (err) {
     console.error('❌ MongoDB connection error:', err.message);
-  });
+  }
+};
 
-// API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/orders', ordersRoutes);
-app.use('/api/contact', contactRoutes);
-app.use('/api/menu', menuRoutes);
+// Initial connection attempt
+connectDB();
 
-// Health check
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', time: new Date() });
+// Middleware to ensure DB connection per request on serverless
+app.use(async (req, res, next) => {
+  await connectDB();
+  next();
 });
 
-// Serve frontend in production if built
+// API Routes (mounted with and without /api prefix for flexible Vercel rewrites)
+app.use('/api/auth', authRoutes);
+app.use('/auth', authRoutes);
+
+app.use('/api/orders', ordersRoutes);
+app.use('/orders', ordersRoutes);
+
+app.use('/api/contact', contactRoutes);
+app.use('/contact', contactRoutes);
+
+app.use('/api/menu', menuRoutes);
+app.use('/menu', menuRoutes);
+
+// Health check
+app.get(['/api/health', '/health'], (req, res) => {
+  res.json({
+    status: 'ok',
+    database: mongoose.connection.readyState >= 1 ? 'connected' : 'disconnected',
+    time: new Date(),
+  });
+});
+
+// Serve frontend in standalone production mode
 const clientDist = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDist));
 app.get('*', (req, res) => {
-  // If not an api route, serve index.html
   if (!req.path.startsWith('/api')) {
     res.sendFile(path.join(clientDist, 'index.html'), (err) => {
       if (err) {
-        res.status(200).send('Little Taco Shop API is running. Vite dev server runs at http://localhost:5173');
+        res.status(200).send('Little Taco Shop Server is active.');
       }
     });
   }
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 Little Taco Shop Server listening on http://localhost:${PORT}`);
-});
+// Only listen when running standalone (not under Vercel serverless)
+if (process.env.VERCEL !== '1') {
+  app.listen(PORT, () => {
+    console.log(`🚀 Little Taco Shop Server listening on http://localhost:${PORT}`);
+  });
+}
+
+export default app;
