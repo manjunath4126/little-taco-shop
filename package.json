@@ -1,0 +1,16 @@
+{
+  "name": "little-taco-shop",
+  "version": "1.0.0",
+  "description": "Little Taco Shop MERN Application",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "npm --prefix server run dev",
+    "client": "npm --prefix client run dev",
+    "start": "node server/server.js",
+    "build": "npm --prefix client run build"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
