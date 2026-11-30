@@ -24,6 +24,39 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Helper to auto-encode password characters and remove accidental < > brackets in MongoDB URI
+export function formatMongoUri(rawUri) {
+  if (!rawUri || !rawUri.includes('://')) return rawUri;
+  try {
+    const protoEnd = rawUri.indexOf('://') + 3;
+    const proto = rawUri.slice(0, protoEnd);
+    const lastAt = rawUri.lastIndexOf('@');
+    if (protoEnd > 2 && lastAt > protoEnd) {
+      const creds = rawUri.slice(protoEnd, lastAt);
+      const hostAndRest = rawUri.slice(lastAt + 1);
+      const colon = creds.indexOf(':');
+      if (colon > 0) {
+        let user = creds.slice(0, colon);
+        let pass = creds.slice(colon + 1);
+        if (pass.startsWith('<') && pass.endsWith('>')) {
+          pass = pass.slice(1, -1);
+        }
+        return (
+          proto +
+          encodeURIComponent(decodeURIComponent(user)) +
+          ':' +
+          encodeURIComponent(decodeURIComponent(pass)) +
+          '@' +
+          hostAndRest
+        );
+      }
+    }
+  } catch (e) {
+    console.warn('URI formatting warning:', e.message);
+  }
+  return rawUri;
+}
+
 // Serverless-friendly cached MongoDB connection
 let isConnected = false;
 
@@ -31,12 +64,13 @@ export const connectDB = async () => {
   if (isConnected || mongoose.connection.readyState >= 1) {
     return;
   }
+  const formattedUri = formatMongoUri(MONGO_URI);
   try {
-    const db = await mongoose.connect(MONGO_URI, {
+    const db = await mongoose.connect(formattedUri, {
       serverSelectionTimeoutMS: 5000,
     });
     isConnected = db.connections[0].readyState >= 1;
-    console.log('✅ Connected to MongoDB at:', MONGO_URI.includes('@') ? 'MongoDB Atlas' : MONGO_URI);
+    console.log('✅ Connected to MongoDB at:', formattedUri.includes('@') ? 'MongoDB Atlas' : formattedUri);
     await ensureAdminExists();
     await ensureMenuItemsExist();
     await ensureSampleOrdersExist();
