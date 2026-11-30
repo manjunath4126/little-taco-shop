@@ -88,21 +88,14 @@ app.use(async (req, res, next) => {
   next();
 });
 
-// API Routes (mounted with and without /api prefix for flexible Vercel rewrites)
+// API Routes
 app.use('/api/auth', authRoutes);
-app.use('/auth', authRoutes);
-
 app.use('/api/orders', ordersRoutes);
-app.use('/orders', ordersRoutes);
-
 app.use('/api/contact', contactRoutes);
-app.use('/contact', contactRoutes);
-
 app.use('/api/menu', menuRoutes);
-app.use('/menu', menuRoutes);
 
 // Health check
-app.get(['/api/health', '/health'], (req, res) => {
+app.get('/api/health', (req, res) => {
   res.json({
     status: 'ok',
     database: mongoose.connection.readyState >= 1 ? 'connected' : 'disconnected',
