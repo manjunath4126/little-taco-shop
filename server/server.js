@@ -82,8 +82,12 @@ export const connectDB = async () => {
 // Initial connection attempt
 connectDB();
 
-// Middleware to ensure DB connection per request on serverless
-app.use(async (req, res, next) => {
+// Serve frontend static assets first for instant loading on all devices
+const clientDist = path.join(__dirname, '../client/dist');
+app.use(express.static(clientDist));
+
+// Middleware to ensure DB connection ONLY on API requests
+app.use('/api', async (req, res, next) => {
   await connectDB();
   next();
 });
@@ -103,9 +107,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// Serve frontend in standalone production mode
-const clientDist = path.join(__dirname, '../client/dist');
-app.use(express.static(clientDist));
+// SPA catch-all fallback: send index.html for all frontend routes
 app.get('*', (req, res) => {
   if (!req.path.startsWith('/api')) {
     res.sendFile(path.join(clientDist, 'index.html'), (err) => {
